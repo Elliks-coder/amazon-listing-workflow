@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="{{PAGE_LANG}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{LISTING_TITLE}}</title>
+  <style>
+    :root{--nav:#131921;--nav2:#232f3e;--orange:#ff9900;--ink:#0f1111;--muted:#565959;--line:#d5d9d9;--link:#2162a1}*{box-sizing:border-box}
+    body{overflow-wrap:anywhere;margin:0;font-family:Arial,"Microsoft YaHei",sans-serif;color:var(--ink);background:#fff}.top{background:var(--nav);color:#fff;padding:14px 24px;font-size:22px;font-weight:700}.sub{background:var(--nav2);color:#fff;padding:9px 24px;font-size:14px}
+    main{max-width:1460px;margin:auto;padding:28px}.product{display:grid;grid-template-columns:minmax(360px,46%) minmax(360px,1fr) 300px;gap:28px}.image-wrap{position:sticky;top:20px;align-self:start}.image-wrap img{width:100%;max-height:680px;object-fit:contain}
+    h1{font-size:24px;line-height:1.3;font-weight:400;margin:0 0 8px}.item-highlights{color:var(--muted);margin:8px 0}.badge-row{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}.preview-badge{background:#eef6ff;color:#174b7a;border-radius:999px;padding:5px 10px;font-weight:700}
+    .about h2,.details h2,.description h2{font-size:22px}.about li{margin:12px 0;line-height:1.5}.buybox{border:1px solid var(--line);border-radius:10px;padding:18px;align-self:start}.review-label{display:inline-block;background:#232f3e;color:#fff;border-radius:4px;padding:4px 8px;font-size:12px;font-weight:700}.seller-meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:18px 0}.seller-meta dt{color:var(--muted)}.seller-meta dd{margin:0;text-align:right;font-weight:700}.review-note{background:#fff4e5;border-left:4px solid var(--orange);padding:10px 12px}
+    .details,.description{max-width:1180px;margin:36px auto 0;border-top:1px solid var(--line);padding-top:24px}.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:28px}.detail-grid dl{display:grid;grid-template-columns:1fr 1fr}.detail-grid dt,.detail-grid dd{padding:10px;margin:0;border-bottom:1px solid #eee}.detail-grid dt{background:#f3f3f3;font-weight:700}.description-copy{line-height:1.7;white-space:pre-line}
+    @media(max-width:1380px){.product{grid-template-columns:1fr 1fr}.buybox{grid-column:1/-1}.image-wrap{position:static}}@media(max-width:720px){main{padding:16px}.product{grid-template-columns:1fr}.detail-grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="top">{{MARKETPLACE_LABEL}} Listing Preview</div><div class="sub">{{MARKETPLACE_LABEL}} · {{LISTING_LANGUAGE}}</div>
+  <main>
+    <section class="product">
+      <div class="image-wrap">{{PRODUCT_IMAGE}}</div>
+      <div>
+        <h1>{{LISTING_TITLE}}</h1>
+        {{HIGHLIGHT_BLOCK}}
+        <div class="badge-row"><span class="preview-badge">{{AUDIT_STATUS}}</span><span>{{MARKETPLACE_LABEL}} · {{LISTING_LANGUAGE}}</span></div>
+        <section class="about"><h2>About this item</h2><ul>{{BULLET_POINTS}}</ul></section>
+      </div>
+      <aside class="buybox" aria-label="卖家审核信息">
+        <span class="review-label">卖家审核</span><h2>商品与购买信息</h2><p>未提供的项目标为待确认。</p>
+        <dl class="seller-meta">{{SELLER_REVIEW_FIELDS}}</dl>
+        <p class="review-note">商品资料及平台预检请见卖家审阅摘要。</p>
+      </aside>
+    </section>
+    <section class="details"><h2>Product information</h2><div class="detail-grid">{{PRODUCT_DETAILS}}</div></section>
+    <section class="description"><h2>Product description</h2><div class="description-copy">{{DESCRIPTION}}</div></section>
+    {{APLUS_BLOCK}}
+  </main>
+</body>
+</html>

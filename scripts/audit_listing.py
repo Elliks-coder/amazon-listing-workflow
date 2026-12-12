@@ -63,7 +63,7 @@ def phrase_appears(text_words, phrase):
     )
 
 
-def audit(data):
+def measure_fields(data):
     fields = data["fields"]
     if not isinstance(fields, dict):
         raise ValueError("fields must be an object")
@@ -79,7 +79,7 @@ def audit(data):
 
     frontend_words = {}
     if data.get("search_terms_exclude_frontend", False):
-        for field in FRONTEND_FIELDS:
+        for field in (*FRONTEND_FIELDS, "attributes"):
             if field in fields:
                 for path, text in field_texts(fields[field], field):
                     for token in set(words(text)):
@@ -135,6 +135,12 @@ def audit(data):
     return result
 
 
+def audit(data):
+    """Use the same package validation as the renderer, including legacy fields."""
+    from review_data import prepare
+    return prepare(data)[1]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", nargs="?", type=Path, help="UTF-8 JSON; defaults to stdin")
@@ -144,7 +150,9 @@ def main():
         result = audit(json.loads(raw.decode("utf-8-sig")))
     except (KeyError, AttributeError, TypeError, ValueError, OSError) as error:
         parser.exit(2, f"Invalid audit input: {error}\n")
-    print(json.dumps(result, indent=2))
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+    if result["issues"]:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

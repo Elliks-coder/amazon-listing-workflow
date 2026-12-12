@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{REPORT_TITLE}}</title>
+  <style>
+    :root{--nav:#131921;--nav2:#232f3e;--orange:#ff9900;--ink:#17212b;--muted:#5f6b76;--line:#d9dee3;--soft:#f6f8fa}
+    *{box-sizing:border-box}body{overflow-wrap:anywhere;margin:0;font-family:Arial,"Microsoft YaHei",sans-serif;color:var(--ink);line-height:1.55}
+    header{background:linear-gradient(135deg,var(--nav),var(--nav2));color:#fff;padding:34px max(24px,calc((100vw - 1320px)/2))}
+    header h1{margin:0 0 8px;font-size:30px}header p{margin:0;color:#d9e1e8}main{max-width:1320px;margin:auto;padding:28px 24px 64px}
+    .summary{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:28px}.stat{border:1px solid var(--line);border-radius:10px;padding:18px;background:var(--soft)}
+    .stat b{display:block;font-size:28px;color:var(--nav2)}.stat span{color:var(--muted)}h2{margin:34px 0 15px;font-size:24px;border-bottom:2px solid var(--orange);padding-bottom:8px}
+    .note{background:#eef6ff;border-left:4px solid #2162a1;padding:13px 16px}.product-card{display:grid;grid-template-columns:190px 1fr;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:14px 0;box-shadow:0 2px 8px #0000000d}
+    .product-card img{width:190px;height:190px;object-fit:contain;padding:12px}.product-copy{padding:18px}.product-copy h3{font-size:18px;margin:6px 0 10px}.role{display:inline-block;background:var(--nav2);color:#fff;padding:3px 8px;border-radius:4px;font-size:12px}
+    .meta{display:flex;flex-wrap:wrap;gap:10px;color:var(--muted);font-size:14px}.caveat{background:#fff4e5;padding:10px 12px;border-left:4px solid var(--orange)}a{color:#2162a1}
+    .toolbar{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:12px;align-items:end;position:sticky;top:0;background:#fff;padding:12px 0;z-index:5}.filter-field{display:grid;gap:5px}.filter-field span{font-size:13px;font-weight:700;color:var(--nav2)}
+    input,select{width:100%;min-height:42px;padding:10px;border:1px solid #8a949e;border-radius:7px;background:#fff;font-size:14px}#count{align-self:end;min-height:42px;display:flex;align-items:center;font-weight:700;white-space:nowrap}
+    .table-wrap{max-height:760px;overflow:auto;border:1px solid var(--line)}table{width:100%;border-collapse:collapse;font-size:14px}th{background:var(--nav2);color:#fff;text-align:left;position:sticky;top:0;z-index:2}th,td{border:1px solid var(--line);padding:9px;vertical-align:top}tr:nth-child(even){background:#fafafa}
+    .badge{display:inline-block;padding:3px 7px;border-radius:999px;background:#eef0f2;font-size:12px;white-space:nowrap}.reason{min-width:260px}.keyword{min-width:190px}footer{text-align:center;color:var(--muted);padding:24px}
+    @media(max-width:780px){.summary{grid-template-columns:1fr 1fr}.product-card{grid-template-columns:1fr}.product-card img{width:100%;height:250px}.toolbar{grid-template-columns:1fr 1fr}.filter-field:first-child{grid-column:1/-1}}
+  </style>
+</head>
+<body>
+  <header><h1>{{REPORT_TITLE}}</h1><p>{{REPORT_SUBTITLE}}</p></header>
+  <main>
+    <section class="summary">{{SUMMARY_CARDS}}</section>
+    <p class="note"><b>数据口径：</b>{{DATA_NOTE}}</p>
+    <h2>一、入选的对标产品</h2>
+    {{COMPETITOR_CARDS}}
+    <h2>二、Top 3 关键词与实际落位</h2>
+    {{TOP3_NOTE}}
+    <div class="table-wrap" style="max-height:none"><table><thead><tr><th>关键词</th><th>关键词类型</th><th>月搜索量估算</th><th>命中 ASIN</th><th>实际字段</th><th>实际文案</th><th>覆盖情况</th><th>选择理由</th></tr></thead><tbody>{{TOP3_ROWS}}</tbody></table></div>
+    <h2>三、完整关键词库与取舍记录</h2>
+    <div class="toolbar">
+      <label class="filter-field"><span>关键词搜索</span><input id="query" placeholder="搜索关键词、ASIN、使用位置或处理原因"></label>
+      <label class="filter-field"><span>关键词类型（Keyword Type）</span><select id="type"><option value="">全部关键词类型</option></select></label>
+      <label class="filter-field"><span>处理状态</span><select id="status"><option value="">全部处理状态</option></select></label>
+      <div id="count"></div>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>关键词</th><th>关键词类型</th><th>搜索意图</th><th>处理状态</th><th>月搜索量估算</th><th>流量份额</th><th>购买率</th><th>商品数</th><th>标题密度</th><th>最佳自然排名</th><th>命中 ASIN</th><th>实际使用位置</th><th class="reason">产品证据与处理原因</th></tr></thead><tbody id="rows"></tbody></table></div>
+  </main>
+  <footer>用于 Listing 人工审阅，不构成排名或销量承诺。</footer>
+  <script>
+    const data={{KEYWORD_ROWS_JSON}};
+    const q=document.querySelector('#query'),type=document.querySelector('#type'),status=document.querySelector('#status'),tbody=document.querySelector('#rows'),count=document.querySelector('#count');
+    const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
+    const pct=v=>v==null||v===''?'—':(Number(v)*100).toFixed(2)+'%';
+    const unique=key=>[...new Set(data.map(row=>row[key]).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'zh-CN'));
+    unique('type').forEach(value=>type.insertAdjacentHTML('beforeend',`<option value="${e(value)}">${e(value)}</option>`));
+    unique('status').forEach(value=>status.insertAdjacentHTML('beforeend',`<option value="${e(value)}">${e(value)}</option>`));
+    function render(){
+      const needle=q.value.trim().toLowerCase();
+      const filtered=data.filter(row=>(!type.value||row.type===type.value)&&(!status.value||row.status===status.value)&&(!needle||Object.values(row).join(' ').toLowerCase().includes(needle)));
+      count.textContent=`匹配 ${filtered.length} / ${data.length}`;
+      tbody.innerHTML=filtered.map(row=>`<tr><td class="keyword"><b>${e(row.keyword)}</b></td><td><span class="badge">${e(row.type)}</span></td><td>${e(row.intent)}</td><td><span class="badge">${e(row.status)}</span></td><td>${e(row.search_volume??'未返回')}</td><td>${pct(row.traffic_share)}</td><td>${pct(row.purchase_rate)}</td><td>${e(row.products??'未返回')}</td><td>${e(row.title_density??'未返回')}</td><td>${e(row.best_rank??'未返回')}</td><td>${e(row.matched_asins||'—')}</td><td>${e(row.placement||'—')}</td><td><b>${e(row.evidence||'')}</b><br>${e(row.reason||'')}</td></tr>`).join('');
+    }
+    [q,type,status].forEach(el=>el.addEventListener(el===q?'input':'change',render));render();
+  </script>
+</body>
+</html>
