@@ -63,7 +63,18 @@
 - `keywords` 每个原词一行，同一原词多来源先汇总。合并行用 `merge_into` 指向保留原词，原因说明共同意图和归并对象。`variants` 只填人工核实的等义表达。`semantic_matches` 如 `[{"field":"bullet_points[1]","quote":"without hardwiring"}]`，引文逐字来自该字段。后台词组在「处理原因」说明保留成分和来源。`top3` 引用原词或含 keyword、why 的对象，最多 3 个。位置、命中和实际文案由脚本重算。
 - `listing.product_image_src` 优先为相对 JSON 的本地原图，渲染时内嵌。`product_image_alt` 写目标站语言。`seller_review_fields` 是 label、value 对象列表，缺失的六项自动补齐。`aplus` 用模块名映射到 headline、copy 字符串。配图备注放 strategy.visual_notes。`attributes` 是需参与后台去重的附加文本属性。旧键 `backend_search_terms` 可读取，统一写 `search_terms`。确实没有新增词时传空字符串，并在 `meta.no_backend_reason` 写明依据。
 - `rules` 记录 `sources`（链接字符串列表）、`checked_on`（核对日期）。按证据配置 `limits`，每项可同时给 characters、utf8_bytes、non_separator_utf8_bytes。`bullet_points` 对每条生效，`bullet_points[1]` 覆盖单条，嵌套字段用 `aplus.hero.headline`。五点按完整交付默认 5 条，类目另有要求时设 `bullet_min` 和 `bullet_max`。不适用亮点时设 `highlights_applicable: false`。可传 `title_repetition` 如 `{"max_occurrences":2,"ignore_words":["the","a","of","with","and","for"]}`。`blocked_terms` 用字段到词组数组的映射，`blocked_characters` 用字段到禁用字符字符串的映射。
+- `rules.limits` 只放强制上限。平台编辑建议用同格式的 `rules.advisory_limits`，超出仅记入 `advisories` 和卖家摘要。两者可并存。单条覆盖、计量单位相同。只有建议时，硬限制仍待核实。旧包的 `limits` 保持原义，重用前按来源复核。
 - `review.notes` 填审阅发现与改动的中文字符串列表，`listing.pending_fields` 填待确认信息。另列主图、商品资料和预检实际结果。不要把内部备注塞入面向买家的字段。
+
+## 卖家侧的营销验收
+
+按[营销验收](marketing-review.md)读完净稿后，填一条 `review.marketing`。示例中的引文需换成终稿标题、亮点、五点或长描述里实际出现的片段。
+
+```json
+{"verdict":"通过","quote":"leaving both nightstands free","why":"让小卧室的买家看到成对壁装能省出两侧台面。","weakest":"安装段原来只写简单，已补上打孔步骤与无需走线的好处。"}
+```
+
+结论填“通过”或“需修改”。若需修改，指出最弱处的具体改法，完成后复读。脚本只核对记录、原句与版本。缺记录、版本过期或引文不符会标待验收或待重审，仍可交付草稿。审核结果只在卖家摘要展示。
 
 ## 执行与复查
 
@@ -74,6 +85,8 @@ python -B -X utf8 scripts/audit_listing.py "<任务目录>/review-package.json"
 python -B -X utf8 scripts/render_review_delivery.py "<任务目录>/review-package.json" "<任务目录>/交付"
 ```
 
-审核退出码 0 表示未检出阻断项，仍需读 warnings 和 status。1 表示存在问题，2 表示输入错误。旧的 `fields` 对象仍可单独审稿。审核字段计数不等于完成政策核实。经独立阅读并核实事实、文案和政策后，才将 `review.facts_checked`、`copy_checked`、`policy_checked` 分别设为 true，把该次返回的 digest 填入 `review.digest`。不允许自动盖章。资料、图片、规则或文字变化需重审。未复核时可照常提供标明状态的草稿。
+审核退出码 0 表示无阻断项，仍需读营销验收、建议和待核信息。1 表示存在问题，2 表示输入错误。旧的 `fields` 对象仍可单独审稿。
+
+用首轮审核返回的 `digest` 标识当前数据。独立阅读并确认营销短评对应这版后，把它填入 `review.digest`，再运行审核。事实、文案和政策逐项核实后，才能分别设 `review.facts_checked`、`copy_checked`、`policy_checked` 为 true。改稿后清掉旧确认，重新检查受影响的内容。只完成营销验收也能交草稿，不能自动盖章。
 
 渲染命令在生成前复检。短稿追加 `--draft`，只允许条数或字段不足，不放行占位符、超限、重复和错误落位。若本次失败，不能把之前生成的旧目录当本次成果。使用新的输出目录并核对五个文件来自同一版。打开 HTML 确认主图、字段和移动端，联动测试自由搜索、类型和状态筛选及清空恢复。对照 CSV、Excel 核对中文表头、行数、空值、筛选、Top 3 和当前 Listing 工作表。最终给出可打开的文件、关键判断与待确认项。

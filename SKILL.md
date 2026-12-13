@@ -1,27 +1,25 @@
 ---
 name: amazon-listing-workflow
-description: 根据产品图片、规格、竞品 ASIN、旧稿或运营数据，为 Amazon 新品调研和撰写本地化 Listing，或优化、审阅在售商品。适用于竞品与买家评论分析、关键词反查与埋词、卖点定位、标题与 Item Highlights、五点、长描述、后台 Search Terms、A+ 草稿和卖家审阅交付。支持单独执行指定环节。
+description: 根据图片、规格、竞品 ASIN、旧稿或运营数据调研、撰写和优化 Amazon Listing。支持竞品与评论分析、关键词、卖点定位、标题与 Item Highlights、五点、长描述、后台 Search Terms、A+、营销质量独立验收和卖家审阅交付。可单独润色或审查文案的画面感、说服力与产品准确性。
 ---
 
 # Amazon Listing 工作流程
 
-让合适的买家快速看懂商品、愿意选择它，也清楚购买条件。以同一 SKU 的最新证据为准，保留自然、有画面感的营销表达。沿用用户指定站点、语言、变体和已确认风格，缺省用 Amazon.ca 与加拿大英语并说明假设。卖家审阅用中文，买家文案用目标站语言。
+让买家认出商品、想象拥有它的好处，并能判断是否合适。沿用用户的站点、语言和具体子体。缺省按 Amazon.ca 加拿大英语起稿并说明假设。买家文案用目标站语言，卖家审阅用中文。
 
-## 先确定任务范围
+## 按任务取用
 
-- 完整新品或重写，按下列顺序执行。只要求其中一项时按需读对应指南，复用可核验资料，避免无关调研或反复询问。
-- 只写文案、试写或局部改稿时，先打开并阅读[写作指南](references/listing-writer.md)中对应字段和交稿检查，再动笔。核实关键事实，区分候选词和实查词。只审稿时用现稿和原始资料做独立审核，直接给修正建议或按要求给净稿。只改一处时保持已认可的其他表达，检查关联字段。
-- 在售优化先诊断表现，见[定位与优化](references/positioning.md)。有变体时每个子体单独核实。只有用户明确授权对应操作才执行实际发布或正式修改，预检与发布分开。
+只读当前阶段需要的材料。单独写稿或改稿直接从第 5 步开始，复用已核实资料，保留用户认可的其他字段。只审稿走第 7 步，按要求给意见或净稿。局部任务不必补做整套调研和报表。
 
-## 完整任务
+## 完整流程
 
-1. 按[产品资料](references/product-analysis.md)锁定商品身份、事实和关键未知项。按[统一交付数据](references/review-delivery-format.md)为该次任务维护一份 JSON。先查能回答的问题，集中询问影响购买的缺项，不耽误独立调研。
-2. 按[竞品调研](references/listing-research.md)核验指定 ASIN，补齐相关样本并分配角色。自行补选时先展示主图、链接、ASIN 与理由，按用户要求决定是否等待。
-3. 按[买家反馈](references/customer-insights.md)分别研究好评、差评与疑问，找出最影响购买的 1–3 个问题，以及值得呈现的实际情境。标清样本局限和假设。
-4. 按[关键词策略](references/keyword-strategy.md)反查目标站直接竞品，保留原词、数据口径和处理原因。选出互补的优先意图，避免为了匹配近义词反复介绍品类。
-5. 对照[定位与优化](references/positioning.md)，写出一句定位、首要购买理由、需要尽早讲清的限制和各字段分工。资料更新时先修改事实和受影响的决策。
-6. 先核对[目标站规则](references/listing-audit.md)，打开并通读[写作指南](references/listing-writer.md)。先拟标题、逗号分隔的 Item Highlights 和能直接给答案的五点小标题，检查只看这些内容能否比较和选择，再展开正文。复核旧稿的重要信息、关键词和使用条件，最后补后台。
-7. 以独立审稿视角复读成稿，运行[审核脚本](scripts/audit_listing.py)检查最终数据。修正后重跑。商品资料、主图、文案及平台预检分别记录状态。
-8. 按[交付指南](references/review-delivery-format.md)运行[固定渲染程序](scripts/render_review_delivery.py)，核对关键词审阅 HTML、中文 CSV 和 Excel、Listing 预览 HTML、卖家摘要。给出关键取舍、未解决项和文件。不能把生成成功当成审核通过。
+1. 用[产品资料](references/product-analysis.md)锁定子体、已知参数和影响下单的缺项。在任务目录维护一份 `review-package.json`，输出和私人素材留在项目中。
+2. 按[竞品调研](references/listing-research.md)核实指定 ASIN，展示补选样本与理由，区分直接对标和局部参考。
+3. 从[买家反馈](references/customer-insights.md)找出促成购买的瞬间和最影响决定的顾虑，保留证据与样本局限。
+4. 按[关键词策略](references/keyword-strategy.md)筛选目标站原词，选出最多三个互补的优先意图。完整词库留待复查。
+5. 结合[定位](references/positioning.md)和[站点硬性要求](references/listing-audit.md#站点和字段)，把写稿用得上的信息收成一小段。读取用户或项目指定的同类优秀范文。
+6. 用这段资料、范文和 [Writer](references/listing-writer.md) 写前台。先卖好这款产品，给主卖点足够篇幅。此时不填审核表、不分配后台词。
+7. 先做[独立营销验收](references/marketing-review.md)，改好最弱处。再做[事实与规则复核](references/listing-audit.md)，局部改动后复读受影响的卖点。前台定稿后补后台、核词位，运行[审核程序](scripts/audit_listing.py)。
+8. 遵循[固定交付格式](references/review-delivery-format.md)，用[渲染程序](scripts/render_review_delivery.py)生成并核对预览、可筛选词库和卖家简报，同时提供可复制文案。
 
-跨轮修改时，读取当前任务数据和最新用户更正，从受影响的环节继续。只重做必要的调研，重新核实文案、关键词实际位置、图片和所有输出。原始研究、用户资料与任务结果放在任务目录，避免写入通用 Skill。
+跨轮修改从受影响的阶段继续。用户的新信息优先，改稿后更新实际词位和对应交付文件。预检与正式发布分别按用户明确授权执行。

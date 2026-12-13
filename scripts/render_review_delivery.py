@@ -282,6 +282,12 @@ def write_summary(data: dict, output_dir: Path) -> None:
                        ("decisions", "卖点顺序与取舍"), ("visual_notes", "配图建议")):
         if strategy.get(key) or key != "visual_notes":
             section(title, strategy.get(key, []))
+    record = audit["marketing"]
+    marketing = [record["status"], record.get("note")]
+    if "quote" in record:
+        marketing.extend([f'{record["field"]} 原文 · “{record["quote"]}”',
+                          "购买理由 · " + record["why"], "最弱处与取舍 · " + record["weakest"]])
+    section("营销质量独立验收", marketing)
     section("竞品取舍", [f"{i.get('asin', '')} · {i.get('role', '')} · {i.get('reason', '')}。{i.get('caveat', '')}"
                       for i in competitors])
     section("优先关键词与实际落位", [
@@ -289,13 +295,18 @@ def write_summary(data: dict, output_dir: Path) -> None:
         for i in data["top3"]])
     lines.extend(["", f"前台原词或变体命中 {audit['phrase_hits']} 项，其中标题或亮点命中 {audit['first_screen']} 项。",
                   "", "## 后台 Search Terms", "", listing.get("search_terms") or meta.get("no_backend_reason", "待核实"),
-                  "", "## 字段检查", "", "| 字段 | 字符 | UTF-8 字节 | 去分隔字节 | 已配置上限 |",
+                  "", "## 字段检查", "", "| 字段 | 字符 | UTF-8 字节 | 去分隔字节 | 强制上限 |",
                   "|---|---:|---:|---:|---|"])
     names = {"characters": "字符", "utf8_bytes": "字节", "non_separator_utf8_bytes": "去分隔字节"}
     for field, counts in audit["fields"].items():
         limits = "，".join(f"{names[key]} {n}" for key, n in counts["limits"].items()) or "未配置"
         lines.append(f"| {label(field)} | {counts['characters']} | {counts['utf8_bytes']} | "
                      f"{counts['non_separator_utf8_bytes']} | {limits} |")
+    if audit["advisories"]:
+        section("编辑建议（不阻止出稿）", [
+            f'{label(item["field"])} · {names[item["metric"]]}实际 {item["actual"]}，'
+            f'建议至多 {item["limit"]}，超出 {item["actual"] - item["limit"]}'
+            for item in audit["advisories"]])
     rules = data["rules"]
     if data.get("specs"):
         section("规格依据", [

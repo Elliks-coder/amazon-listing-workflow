@@ -46,7 +46,11 @@ def measures(text):
 
 
 def check_limits(limits):
+    if not isinstance(limits, dict):
+        raise ValueError("Expected a mapping of fields to limits")
     for path, metrics in limits.items():
+        if not isinstance(metrics, dict):
+            raise ValueError(f"Expected metrics for {path}")
         for metric, limit in metrics.items():
             if metric not in METRICS:
                 raise ValueError(f"Unknown limit metric for {path}: {metric}")
@@ -68,10 +72,12 @@ def measure_fields(data):
     if not isinstance(fields, dict):
         raise ValueError("fields must be an object")
     limits = data.get("limits", {})
+    advice = data.get("advisory_limits", {})
     blocked_terms = data.get("blocked_terms", {})
     blocked_characters = data.get("blocked_characters", {})
     repetition = data.get("title_repetition", {})
     check_limits(limits)
+    check_limits(advice)
     repeat_max = repetition.get("max_occurrences")
     if repeat_max is not None and (type(repeat_max) is not int or repeat_max < 1):
         raise ValueError("title_repetition.max_occurrences must be a positive integer")
@@ -85,18 +91,21 @@ def measure_fields(data):
                     for token in set(words(text)):
                         frontend_words.setdefault(token, []).append(path)
 
-    result = {"fields": {}, "issues": []}
+    result = {"fields": {}, "issues": [], "advisories": []}
     for path, text in field_texts(fields, ""):
         counts = measures(text)
         group = re.sub(r"\[\d+\]", "", path)
-        active_limits = {**limits.get(group, {}), **limits.get(path, {})}
-        result["fields"][path] = {**counts, "limits": active_limits}
-        for metric, limit in active_limits.items():
-            if counts[metric] > limit:
-                result["issues"].append({
-                    "field": path, "type": "over_limit", "metric": metric,
-                    "actual": counts[metric], "limit": limit,
-                })
+        result["fields"][path] = counts
+        for key, thresholds, bucket, kind in (
+            ("limits", limits, "issues", "over_limit"),
+            ("advisory_limits", advice, "advisories", "over_advisory_limit"),
+        ):
+            active = {**thresholds.get(group, {}), **thresholds.get(path, {})}
+            counts[key] = active
+            for metric, limit in active.items():
+                if counts[metric] > limit:
+                    result[bucket].append(dict(field=path, type=kind, metric=metric,
+                                               actual=counts[metric], limit=limit))
 
         tokens = words(text)
         phrases = dict.fromkeys(blocked_terms.get(group, []) + blocked_terms.get(path, []))
@@ -124,6 +133,7 @@ def measure_fields(data):
                     result["issues"].append({
                         "field": path, "type": "search_term_in_frontend",
                         "term": token, "used_in": frontend_words[token],
+                        "action": "保留自然的前台表达，移除后台重复词并更新词库",
                     })
         if path == "title" and repeat_max is not None:
             for token, count in Counter(tokens).items():

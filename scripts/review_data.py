@@ -175,6 +175,27 @@ def keyword_report(data, fields, result):
     result["first_screen"] = sum(r["first_screen"] for r in top)
 
 
+def marketing_record(review, fields, digest):
+    """Check attribution and freshness only. The editorial verdict belongs to the reviewer."""
+    entry = review.get("marketing")
+    if not entry:
+        return {"status": "待验收"}
+    if not isinstance(entry, dict) or entry.get("verdict") not in ("通过", "需修改"):
+        return {"status": "待验收", "note": "请给出通过或需修改的判断"}
+    keys = ("quote", "why", "weakest")
+    if not all(isinstance(entry.get(k), str) and entry[k].strip() for k in keys):
+        return {"status": "待验收", "note": "缺少原句、购买理由或最弱处的处理意见"}
+    quote = entry["quote"].strip()
+    field = next((path for key in FRONTEND_FIELDS if key in fields
+                  for path, text in field_texts(fields[key], key) if quote in text), None)
+    if not field:
+        return {"status": "待重审", "note": "原句已不在当前前台文案中"}
+    if review.get("digest") != digest:
+        return {"status": "待重审", "note": "请复读当前版本并确认验收记录"}
+    return {"status": entry["verdict"], "field": label(field), "quote": quote,
+            "why": entry["why"], "weakest": entry["weakest"]}
+
+
 def prepare(raw):
     if not isinstance(raw, dict) or ("listing" in raw) == ("fields" in raw):
         raise ValueError("只传入一种文案对象 listing 或旧版 fields")
@@ -184,13 +205,17 @@ def prepare(raw):
         data["listing"] = data.pop("fields")
     meta = data.setdefault("meta", {})
     rules = data.get("rules", {})
-    for key in ("limits", "blocked_terms", "blocked_characters", "title_repetition",
+    for key in ("limits", "advisory_limits", "blocked_terms", "blocked_characters", "title_repetition",
                 "search_terms_exclude_frontend", "highlights_applicable", "bullet_min", "bullet_max"):
         if key in data:
             if key in rules and rules[key] != data[key]:
                 raise ValueError(f"两处 {key} 规则冲突")
             rules[key] = data[key]
-    for key in ("limits", "blocked_terms", "blocked_characters"):
+    for key in ("limits", "blocked_terms", "blocked_characters", "advisory_limits"):
+        if key == "advisory_limits" and key not in rules:
+            continue
+        if not isinstance(rules.get(key, {}), dict):
+            raise ValueError(f"{key} 应为按字段配置的对象")
         rules[key] = canonical(rules.get(key, {}))
     rules.setdefault("search_terms_exclude_frontend", True)
     if not legacy:
@@ -248,9 +273,10 @@ def prepare(raw):
     for name, fact in facts.items():
         if not fact.get("source") or fact.get("confirmed", True) is not True:
             warnings.append(f"规格 {name} 待确认")
-    for path in rules["limits"]:
-        if path not in result["fields"] and not any(k.startswith(path + "[") for k in result["fields"]):
-            warnings.append(f"上限配置未匹配终稿字段 {path}")
+    for source in ("limits", "advisory_limits"):
+        for path in rules.get(source, {}):
+            if path not in result["fields"] and not any(k.startswith(path + "[") for k in result["fields"]):
+                warnings.append(f"{source} 未匹配终稿字段 {path}")
     for key in required:
         if key not in rules["limits"] or not rules["limits"][key]:
             warnings.append(f"{label(key)} 未配置已核实的上限")
@@ -281,6 +307,9 @@ def prepare(raw):
                                allow_nan=False).encode("utf8")).hexdigest()
     result["digest"] = digest
     review = data.get("review", {})
+    result["marketing"] = marketing_record(review, fields, digest)
+    if not legacy and result["marketing"]["status"] != "通过":
+        warnings.append("营销质量独立验收 · " + result["marketing"]["status"])
     reviewed = review.get("digest") == digest and all(
         review.get(key) is True for key in ("facts_checked", "copy_checked", "policy_checked"))
     if review.get("digest") and review["digest"] != digest:
