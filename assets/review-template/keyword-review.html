@@ -19,6 +19,8 @@
     .table-wrap{max-height:760px;overflow:auto;border:1px solid var(--line)}table{width:100%;border-collapse:collapse;font-size:14px}th{background:var(--nav2);color:#fff;text-align:left;position:sticky;top:0;z-index:2}th,td{border:1px solid var(--line);padding:9px;vertical-align:top}tr:nth-child(even){background:#fafafa}
     .badge{display:inline-block;padding:3px 7px;border-radius:999px;background:#eef0f2;font-size:12px;white-space:nowrap}.reason{min-width:260px}.keyword{min-width:190px}footer{text-align:center;color:var(--muted);padding:24px}
     @media(max-width:780px){.summary{grid-template-columns:1fr 1fr}.product-card{grid-template-columns:1fr}.product-card img{width:100%;height:250px}.toolbar{grid-template-columns:1fr 1fr}.filter-field:first-child{grid-column:1/-1}}
+    [data-sample],#resetSample{font:inherit;padding:5px 10px;border:1px solid #a9b7c3;background:#f7fbfe;color:#145584;border-radius:6px;cursor:pointer}
+    .missing{display:grid;place-items:center;color:var(--muted)}.product-copy{min-width:0}
   </style>
 </head>
 <body>
@@ -30,8 +32,10 @@
     {{COMPETITOR_CARDS}}
     <h2>二、Top 3 关键词与实际落位</h2>
     {{TOP3_NOTE}}
+    {{PLACEMENT_REVIEW}}
     <div class="table-wrap" style="max-height:none"><table><thead><tr><th>关键词</th><th>关键词类型</th><th>月搜索量估算</th><th>命中 ASIN</th><th>实际字段</th><th>实际文案</th><th>覆盖情况</th><th>选择理由</th></tr></thead><tbody>{{TOP3_ROWS}}</tbody></table></div>
     <h2>三、完整关键词库与取舍记录</h2>
+    <button id="resetSample" type="button" hidden></button>
     <div class="toolbar">
       <label class="filter-field"><span>关键词搜索</span><input id="query" placeholder="搜索关键词、ASIN、使用位置或处理原因"></label>
       <label class="filter-field"><span>关键词类型（Keyword Type）</span><select id="type"><option value="">全部关键词类型</option></select></label>
@@ -49,9 +53,25 @@
     const unique=key=>[...new Set(data.map(row=>row[key]).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'zh-CN'));
     unique('type').forEach(value=>type.insertAdjacentHTML('beforeend',`<option value="${e(value)}">${e(value)}</option>`));
     unique('status').forEach(value=>status.insertAdjacentHTML('beforeend',`<option value="${e(value)}">${e(value)}</option>`));
+    let sample='';
+    const clear=document.getElementById('resetSample');
+    document.querySelectorAll('[data-sample]').forEach(b=>b.addEventListener('click',()=>{
+      sample=b.dataset.sample;
+      q.value=type.value=status.value='';
+      clear.hidden=false;
+      clear.textContent=sample+' · 取消商品筛选';
+      render();
+      clear.scrollIntoView();
+    }));
+    clear.onclick=()=>{sample='';clear.hidden=true;render()};
+    document.querySelectorAll('.product-card img').forEach(im=>{
+      const fallback=()=>{const box=document.createElement('div');box.className='missing';box.textContent='主图加载失败';im.replaceWith(box)};
+      im.addEventListener('error',fallback);
+      if(im.complete&&!im.naturalWidth)fallback();
+    });
     function render(){
       const needle=q.value.trim().toLowerCase();
-      const filtered=data.filter(row=>(!type.value||row.type===type.value)&&(!status.value||row.status===status.value)&&(!needle||Object.values(row).join(' ').toLowerCase().includes(needle)));
+      const filtered=data.filter(row=>(!sample||(row.sample_keys||[]).includes(sample))&&(!type.value||row.type===type.value)&&(!status.value||row.status===status.value)&&(!needle||Object.values(row).join(' ').toLowerCase().includes(needle)));
       count.textContent=`匹配 ${filtered.length} / ${data.length}`;
       tbody.innerHTML=filtered.map(row=>`<tr><td class="keyword"><b>${e(row.keyword)}</b></td><td><span class="badge">${e(row.type)}</span></td><td>${e(row.intent)}</td><td><span class="badge">${e(row.status)}</span></td><td>${e(row.search_volume??'未返回')}</td><td>${pct(row.traffic_share)}</td><td>${pct(row.purchase_rate)}</td><td>${e(row.products??'未返回')}</td><td>${e(row.title_density??'未返回')}</td><td>${e(row.best_rank??'未返回')}</td><td>${e(row.matched_asins||'—')}</td><td>${e(row.placement||'—')}</td><td><b>${e(row.evidence||'')}</b><br>${e(row.reason||'')}</td></tr>`).join('');
     }

@@ -92,24 +92,43 @@ def data_uri(path_value: str, input_dir: Path) -> str:
     return f"data:{mime};base64,{encoded}"
 
 
-def competitor_cards(items: list[dict]) -> str:
+def competitor_image(item, input_dir):
+    name = item.get("image_file")
+    if not name:
+        return None
+    path = (input_dir / name).resolve()
+    if path.suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
+        raise ValueError("请提供 JPEG、PNG、WebP 或 GIF 竞品图片")
+    if not path.is_relative_to(input_dir.resolve()) or not path.is_file():
+        raise ValueError("竞品图须为任务目录内已核实的本地文件")
+    return path
+
+
+def competitor_cards(items: list[dict], input_dir: Path) -> str:
     cards = []
     for item in items:
         meta = "".join(
             f"<span>{esc(text)}</span>" for text in [
-                item.get("asin"),
+                item.get("marketplace"), item.get("asin"), item.get("research_status"),
                 item.get("price"),
                 f"评分 {item.get('rating')}（{item.get('reviews')}）" if item.get("rating") else "",
                 f"月销量估算 {item.get('monthly_sales')}" if item.get("monthly_sales") is not None else "",
             ] if text
         )
-        image = f'<img src="{esc(item.get("image"))}" alt="{esc(item.get("asin"))} 主图" loading="lazy">' if link_ok(item.get("image")) else ""
+        local = competitor_image(item, input_dir)
+        src = data_uri(str(local), input_dir) if local else item.get("image")
+        image = (f'<img src="{esc(src)}" alt="{esc(item.get("asin"))} 主图">'
+                 if local or link_ok(src) else '<div class="missing">暂无可核实主图</div>')
+        pick = ""
+        if item.get("research_status"):
+            sample = item["marketplace"].upper() + "/" + item["asin"].upper()
+            pick = f'<button type="button" data-sample="{esc(sample)}">筛选这款的词</button>'
         link = f'<a href="{esc(item.get("amazon_url"))}" target="_blank" rel="noopener">打开 Amazon 商品页</a>' if link_ok(item.get("amazon_url")) else ""
         cards.append(
             '<article class="product-card">' + image + '<div class="product-copy">'
             f'<span class="role">{esc(item.get("role"))}</span><h3>{esc(item.get("title"))}</h3>'
             f'<div class="meta">{meta}</div><p><b>入选原因：</b>{esc(item.get("reason"))}</p>'
-            f'<p class="caveat"><b>取舍提醒：</b>{esc(item.get("caveat"))}</p>{link}</div></article>'
+            f'<p class="caveat"><b>取舍提醒：</b>{esc(item.get("caveat"))}</p>{link} {pick}</div></article>'
         )
     return "".join(cards) or "<p>本次没有可核验的对标产品。</p>"
 
@@ -131,12 +150,13 @@ def render_html(data: dict, assets: Path, output_dir: Path, input_dir: Path) -> 
     listing = data.get("listing", {})
     audit = data["audit"]
     analyzed = meta.get("analyzed_asins")
+    coverage_label = "反查已分析（含零词）" if "research" in data else "填报已分析（未逐款核验）"
     coverage = f"{analyzed}/{len(competitors)}" if analyzed is not None else "待核实"
     hits = f"{audit['phrase_hits']}/{len(top3)}" if top3 else "未选取"
     summary_cards = "".join([
-        f'<div class="stat"><b>{len(competitors)}</b><span>入选对标产品</span></div>',
+        f'<div class="stat"><b>{len(competitors)}</b><span>对标站点记录</span></div>',
         f'<div class="stat"><b>{len(keywords)}</b><span>词库收录</span></div>',
-        f'<div class="stat"><b>{coverage}</b><span>ASIN 已完成分析</span></div>',
+        f'<div class="stat"><b>{coverage}</b><span>{coverage_label}</span></div>',
         f'<div class="stat"><b>{hits}</b><span>Top 3 原词或变体</span></div>',
     ])
     keyword_json = json.dumps(keywords, ensure_ascii=False).replace("</", "<\\/")
@@ -144,8 +164,10 @@ def render_html(data: dict, assets: Path, output_dir: Path, input_dir: Path) -> 
         "REPORT_TITLE": esc(meta.get("report_title", "对标产品与关键词审阅报告")),
         "REPORT_SUBTITLE": esc(meta.get("report_subtitle", "")),
         "SUMMARY_CARDS": summary_cards,
-        "DATA_NOTE": esc(meta.get("data_note", "请在交付前补充数据口径。")),
-        "COMPETITOR_CARDS": competitor_cards(competitors),
+        "DATA_NOTE": "<br>".join(esc(x) for x in [meta.get("data_note", "请在交付前补充数据口径。"),
+                                                     *audit.get("research_notes", []), *audit.get("research_warnings", [])]),
+        "PLACEMENT_REVIEW": "".join(f'<p class="caveat">{esc(x)}</p>' for x in audit["placement_review"]),
+        "COMPETITOR_CARDS": competitor_cards(competitors, input_dir),
         "TOP3_NOTE": f'<p>{esc(audit["status"])} · 标题或亮点中命中 {audit["first_screen"]} 项。仅语义表达不计入词组命中。{esc(meta.get("top3_note", ""))}</p>',
         "TOP3_ROWS": top3_rows(top3),
         "KEYWORD_ROWS_JSON": keyword_json,
@@ -191,7 +213,7 @@ def write_csv(keywords: list[dict], output_dir: Path) -> None:
         writer.writerows([[excel_safe(item.get(key, "")) for key in KEYWORD_KEYS] for item in keywords])
 
 
-def write_excel(data: dict, output_dir: Path) -> None:
+def write_excel(data: dict, output_dir: Path, input_dir: Path) -> None:
     wb = Workbook()
     meta = data.get("meta", {})
     competitors = data.get("competitors", [])
@@ -209,10 +231,31 @@ def write_excel(data: dict, output_dir: Path) -> None:
         overview.append(row)
 
     comp_ws = wb.create_sheet("对标产品")
-    comp_ws.append(COMPETITOR_HEADERS)
+    comp_ws.append(["主图", "站点", "反查结果", *COMPETITOR_HEADERS])
     comp_keys = ["role", "asin", "brand", "reason", "caveat", "title", "price", "rating", "reviews", "monthly_sales", "sales_scope", "bsr", "fulfillment", "parent_asin", "amazon_url", "image"]
-    for item in competitors:
-        comp_ws.append([item.get(key, "") for key in comp_keys])
+    for number, item in enumerate(competitors, 2):
+        comp_ws.append(["", item.get("marketplace"), item.get("research_status"),
+                        *(item.get(key, "") for key in comp_keys)])
+        local = competitor_image(item, input_dir)
+        if local:
+            from openpyxl.drawing.image import Image
+            pic = Image(str(local))
+            ratio = min(110 / pic.width, 110 / pic.height)
+            pic.width, pic.height = pic.width * ratio, pic.height * ratio
+            comp_ws.add_image(pic, f"A{number}")
+            comp_ws.row_dimensions[number].height = 96
+    audit = data["audit"]
+    for note in audit.get("research_notes", []):
+        overview.append(["反查范围", note])
+    for note in audit.get("research_warnings", []):
+        overview.append(["反查待核", note])
+    for note in audit["placement_review"]:
+        overview.append(["优先词取舍", note])
+    if audit.get("observations"):
+        obs = wb.create_sheet("逐款反查")
+        obs.append(["站点与子体", "原词", "单品流量份额", "自然位", "广告位"])
+        for line in audit["observations"]:
+            obs.append(line)
 
     top_ws = wb.create_sheet("Top3落位")
     top_ws.append(["关键词", "关键词类型", "月搜索量估算", "命中ASIN", "实际字段", "实际文案", "覆盖情况", "选择理由"])
@@ -259,6 +302,8 @@ def write_excel(data: dict, output_dir: Path) -> None:
         for column in range(1, ws.max_column + 1):
             values = [str(ws.cell(row, column).value or "") for row in range(1, min(ws.max_row, 100) + 1)]
             ws.column_dimensions[get_column_letter(column)].width = min(max(max(map(len, values), default=10) + 2, 12), 55)
+    comp_ws.column_dimensions["A"].width = 18
+    comp_ws.column_dimensions["C"].width = 30
     wb.save(output_dir / "关键词审阅报告.xlsx")
 
 
@@ -269,7 +314,7 @@ def write_summary(data: dict, output_dir: Path) -> None:
     competitors, keywords = data.get("competitors", []), data.get("keywords", [])
     lines = ["# Listing 卖家审阅摘要", "", f"**{audit['status']}**", "",
              f"{meta.get('marketplace', '待确认')} · {meta.get('sku', '待确认')} · {meta.get('product_type', '待确认')}",
-             "", f"数据窗口 {meta.get('data_window', '待确认')}。入选 {len(competitors)} 款，记录 {len(keywords)} 个词。",
+             "", f"数据窗口 {meta.get('data_window', '待确认')}。收录 {len(competitors)} 条站点记录，记录 {len(keywords)} 个词。",
              "", meta.get("data_note", "尚无反查数据")]
 
     def section(title, values):
@@ -288,7 +333,11 @@ def write_summary(data: dict, output_dir: Path) -> None:
         marketing.extend([f'{record["field"]} 原文 · “{record["quote"]}”',
                           "购买理由 · " + record["why"], "最弱处与取舍 · " + record["weakest"]])
     section("营销质量独立验收", marketing)
-    section("竞品取舍", [f"{i.get('asin', '')} · {i.get('role', '')} · {i.get('reason', '')}。{i.get('caveat', '')}"
+    if audit.get("research_notes"):
+        section("反查范围", audit["research_notes"])
+    if audit["placement_review"]:
+        section("优先词取舍", audit["placement_review"])
+    section("竞品取舍", [f"{i.get('marketplace', '')} {i.get('asin', '')} · {i.get('research_status', '')} · {i.get('role', '')} · {i.get('reason', '')}。{i.get('caveat', '')}"
                       for i in competitors])
     section("优先关键词与实际落位", [
         f"{i['keyword']} ｜ {i['coverage']} ｜ {i['field']} ｜ {i['actual_text']} ｜ {i['why']}"
@@ -344,7 +393,7 @@ def build(source: Path, output: Path, draft=False):
         tmp = Path(work)
         render_html(data, assets, tmp, source.parent)
         write_csv(data.get("keywords", []), tmp)
-        write_excel(data, tmp)
+        write_excel(data, tmp, source.parent)
         write_summary(data, tmp)
         files = sorted(f.name for f in tmp.iterdir())
         for name in files:

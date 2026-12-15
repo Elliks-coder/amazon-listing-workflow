@@ -42,25 +42,26 @@
 
 ```json
 {
-  "meta":{"marketplace":"Amazon.ca","listing_language":"加拿大英语","sku":"DEMO","product_type":"壁灯","data_window":"无","data_note":"仅示范，未反查"},
-  "specs":{"hours":{"value":"36","source":"示例说明书低亮度档","sku":"DEMO"}},
-  "retired_phrases":["32 hours"],
+  "meta":{"marketplace":"Amazon.ca","listing_language":"加拿大英语","sku":"DEMO","product_type":"收纳","data_window":"无","data_note":"虚构数据，未反查"},
+  "specs":{"width":{"value":"45","source":"示例尺寸图","sku":"DEMO"}},
+  "retired_phrases":["48 cm wide"],
   "competitors":[],
   "keywords":[
-    {"keyword":"wall sconce","type":"大词","intent":"品类","status":"保留·前台","search_volume":null,"evidence":"示例商品为壁灯","reason":"品类明确，人工候选","variants":["wall sconces"]},
-    {"keyword":"bedside","type":"长尾精准词","intent":"床边位置","status":"保留·后台","evidence":"示例商品可置于床头","reason":"补充床头场景，人工候选"}
+    {"keyword":"shoe rack","type":"大词","intent":"品类","status":"保留·前台","evidence":"双层鞋架","reason":"明确品类，人工候选","priority":"exact_first"},
+    {"keyword":"organizer","type":"核心词","intent":"收纳","status":"保留·后台","evidence":"两层收纳","reason":"人工候选，补充同义叫法"}
   ],
-  "top3":[{"keyword":"wall sconce","why":"只有一个已确认的品类意图"}],
-  "strategy":{"positioning":"为床头没有预留电线的买家设计","insights":["示例假设，未取得评论"],"decisions":["先说明安装，再交代续航"],"visual_notes":["用近景展示灯泡拆卸"]},
-  "listing":{"page_lang":"en-CA","title":"Battery Operated Wall Sconces","item_highlights":"Removable bulbs, remote dimming","bullet_points":["Mounting: Drill to secure the backplate without hardwiring","Battery Life: Up to {{spec.hours}} hours at minimum brightness"],"description":"Remove the bulb for charging while the fixture stays in place.","search_terms":"bedside","product_details":[{"label":"Runtime at minimum brightness","value":"Up to {{spec.hours}} hours"}],"pending_fields":["待核实尺寸及配件"]},
-  "rules":{"limits":{"title":{"characters":75},"item_highlights":{"characters":125},"search_terms":{"non_separator_utf8_bytes":249}}},
+  "top3":[{"keyword":"shoe rack","why":"已确认的品类意图"}],
+  "strategy":{"positioning":"窄空间鞋架","insights":["示例假设，未取得评论"],"decisions":["先给尺寸"],"visual_notes":["标注实际外宽"]},
+  "listing":{"page_lang":"en-CA","title":"Two-Tier Shoe Rack","item_highlights":"{{spec.width}} cm wide, removable trays","bullet_points":["Overall Width: {{spec.width}} cm","Removable Trays: Lift out each tray to empty the grit"],"description":"The raised edges keep grit on the trays and off the floor.","search_terms":"organizer","product_details":[{"label":"Width","value":"{{spec.width}} cm"}],"pending_fields":["待核实层高"]},
   "review":{"image":"待提供原图","attributes":"待补资料","platform":"未执行"}
 }
 ```
 
-- `meta.analyzed_asins` 仅填实际完成分析的数量，缺失不默认全覆盖。`competitors` 每行用 role、asin、brand、reason、caveat、title、price、rating、reviews、monthly_sales、sales_scope、bsr、fulfillment、parent_asin、amazon_url、image。链接和竞品图片用可访问的 HTTPS 地址。
+- 完整调研按[反查核对](research-check.md)提供 `research` 及 `competitors`。主表展示目标站数据，分站依据与回查状态附在证据栏，Excel 另列逐款反查。旧包只有 `meta.analyzed_asins` 时保留为自报数量，不能当作逐款记录。
+- 对标信息可含 role、asin、brand、reason、caveat、title、price、rating、reviews、monthly_sales、sales_scope、bsr、fulfillment、parent_asin、amazon_url、image。链接用 HTTPS。尽可能将核对过的原图保存在任务目录下，用 `image_file` 填相对路径，优先 JPEG 或 PNG，HTML 和 Excel 内嵌。只有外链时标记缺口并实测，绝不拿相似款补图。
+- `priority` 在初稿前给重点词设置。Top 3 默认为 `first_screen`（标题或适用亮点的原词或核准变体），需要连续原词用 `exact_first`，正文也可以的用 `front`。其他重点词同样可标。未达到预期时先读原句，保留原稿更好就在 `defer_reason` 记具体取舍，报告仍展示实际位置。
 - `specs` 的 value 用字符串，source 记资料位置和条件，sku 可省略以继承本次变体，`*` 仅用于已核实共用项。通过 `{{spec.key}}` 引用，未确认项设 `confirmed: false` 并不引用。`retired_phrases` 登记失效的完整表达和变体，避免把仍有其他用途的孤立数字列入其中。
-- `keywords` 每个原词一行，同一原词多来源先汇总。合并行用 `merge_into` 指向保留原词，原因说明共同意图和归并对象。`variants` 只填人工核实的等义表达。`semantic_matches` 如 `[{"field":"bullet_points[1]","quote":"without hardwiring"}]`，引文逐字来自该字段。后台词组在「处理原因」说明保留成分和来源。`top3` 引用原词或含 keyword、why 的对象，最多 3 个。位置、命中和实际文案由脚本重算。
+- `keywords` 每个原词一行，同一原词多来源先汇总。合并行用 `merge_into` 指向保留原词，原因说明共同意图和归并对象。`variants` 只填人工核实的等义表达。`semantic_matches` 如 `[{"field":"bullet_points[1]","quote":"Overall Width"}]`，引文逐字来自该字段。后台词组在「处理原因」说明保留成分和来源。`top3` 引用原词或含 keyword、why 的对象，最多 3 个。位置、命中和实际文案由脚本重算。
 - `listing.product_image_src` 优先为相对 JSON 的本地原图，渲染时内嵌。`product_image_alt` 写目标站语言。`seller_review_fields` 是 label、value 对象列表，缺失的六项自动补齐。`aplus` 用模块名映射到 headline、copy 字符串。配图备注放 strategy.visual_notes。`attributes` 是需参与后台去重的附加文本属性。旧键 `backend_search_terms` 可读取，统一写 `search_terms`。确实没有新增词时传空字符串，并在 `meta.no_backend_reason` 写明依据。
 - `rules` 记录 `sources`（链接字符串列表）、`checked_on`（核对日期）。按证据配置 `limits`，每项可同时给 characters、utf8_bytes、non_separator_utf8_bytes。`bullet_points` 对每条生效，`bullet_points[1]` 覆盖单条，嵌套字段用 `aplus.hero.headline`。五点按完整交付默认 5 条，类目另有要求时设 `bullet_min` 和 `bullet_max`。不适用亮点时设 `highlights_applicable: false`。可传 `title_repetition` 如 `{"max_occurrences":2,"ignore_words":["the","a","of","with","and","for"]}`。`blocked_terms` 用字段到词组数组的映射，`blocked_characters` 用字段到禁用字符字符串的映射。
 - `rules.limits` 只放强制上限。平台编辑建议用同格式的 `rules.advisory_limits`，超出仅记入 `advisories` 和卖家摘要。两者可并存。单条覆盖、计量单位相同。只有建议时，硬限制仍待核实。旧包的 `limits` 保持原义，重用前按来源复核。
@@ -71,14 +72,14 @@
 按[营销验收](marketing-review.md)读完净稿后，填一条 `review.marketing`。示例中的引文需换成终稿标题、亮点、五点或长描述里实际出现的片段。
 
 ```json
-{"verdict":"通过","quote":"leaving both nightstands free","why":"让小卧室的买家看到成对壁装能省出两侧台面。","weakest":"安装段原来只写简单，已补上打孔步骤与无需走线的好处。"}
+{"verdict":"通过","quote":"Lift out each tray to empty the grit","why":"可取出的托盘让清理碎屑更方便。","weakest":"删去不影响选择的摆放建议，保留实际外宽。"}
 ```
 
 结论填“通过”或“需修改”。若需修改，指出最弱处的具体改法，完成后复读。脚本只核对记录、原句与版本。缺记录、版本过期或引文不符会标待验收或待重审，仍可交付草稿。审核结果只在卖家摘要展示。
 
 ## 执行与复查
 
-在 Skill 目录运行，换成实际任务绝对路径。Python 3.10+，渲染 Excel 需要 openpyxl。
+在 Skill 目录运行，换成实际任务绝对路径。Python 3.10+，渲染 Excel 需要 openpyxl，嵌入竞品图还需要 Pillow。
 
 ```bash
 python -B -X utf8 scripts/audit_listing.py "<任务目录>/review-package.json"
@@ -89,4 +90,4 @@ python -B -X utf8 scripts/render_review_delivery.py "<任务目录>/review-packa
 
 用首轮审核返回的 `digest` 标识当前数据。独立阅读并确认营销短评对应这版后，把它填入 `review.digest`，再运行审核。事实、文案和政策逐项核实后，才能分别设 `review.facts_checked`、`copy_checked`、`policy_checked` 为 true。改稿后清掉旧确认，重新检查受影响的内容。只完成营销验收也能交草稿，不能自动盖章。
 
-渲染命令在生成前复检。短稿追加 `--draft`，只允许条数或字段不足，不放行占位符、超限、重复和错误落位。若本次失败，不能把之前生成的旧目录当本次成果。使用新的输出目录并核对五个文件来自同一版。打开 HTML 确认主图、字段和移动端，联动测试自由搜索、类型和状态筛选及清空恢复。对照 CSV、Excel 核对中文表头、行数、空值、筛选、Top 3 和当前 Listing 工作表。最终给出可打开的文件、关键判断与待确认项。
+渲染命令在生成前复检。短稿追加 `--draft`，只允许条数或字段不足，不放行占位符、超限、重复和错误落位。若本次失败，不能把之前生成的旧目录当本次成果。使用新的输出目录并核对五个文件来自同一版。打开 HTML 确认主图、字段和移动端，联动测试自由搜索、类型和状态筛选、逐款筛选及清空恢复。断网打开确认嵌入的主图可见。对照 CSV、Excel 核对中文表头、行数、空值、筛选、Top 3 和当前 Listing 工作表。最终给出可打开的文件、关键判断与待确认项。

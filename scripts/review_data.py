@@ -5,7 +5,7 @@ from copy import deepcopy
 from hashlib import sha256
 import json
 import re
-import unicodedata
+from research_check import normalize, attach
 
 from audit_listing import FRONTEND_FIELDS, field_texts, measure_fields, phrase_appears, words
 
@@ -31,10 +31,6 @@ def canonical(mapping):
             raise ValueError("search_terms 与旧键 backend_search_terms 不一致")
         mapped["search_terms"] = old
     return mapped
-
-
-def normalize(text):
-    return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
 
 
 def expand(value, facts, sku):
@@ -102,9 +98,11 @@ def match_row(row, frontend, backend):
     else:
         kind, field, actual, place = ABSENT, "", "", "未使用"
     if parts and row["status"] == "保留·后台":
-        place = "后台（原词）" if phrase_appears(backend_tokens, term) else "后台成分 " + " ".join(parts)
+        backend_place = "后台（原词）" if phrase_appears(backend_tokens, term) else "后台成分 " + " ".join(parts)
+        place = place + "、" + backend_place if hits else backend_place
     row["placement"] = place
     return {"coverage": kind, "field": label(field) if field else "未使用", "actual_text": actual,
+            "exact_first": any(k in ("title", "item_highlights") and m == EXACT for m, k, _ in hits),
             "first_screen": any(k in ("title", "item_highlights") and m in (EXACT, VARIANT)
                                 for m, k, _ in hits)}, bool(parts)
 
@@ -168,6 +166,24 @@ def keyword_report(data, fields, result):
         if hit["coverage"] == ABSENT or not why:
             result["warnings"].append(f"优先词 {key} 未落位或缺少理由，请说明具体取舍")
         top.append({**row, **hit, "why": why})
+    reviews = []
+    for key, row in index.items():
+        if key not in selected and not row.get("priority"):
+            continue
+        hit = matches[key]
+        wanted = row.get("priority", "first_screen")
+        if wanted not in ("first_screen", "front", "exact_first"):
+            raise ValueError("关键词优先级需为 first_screen、exact_first 或 front")
+        satisfied = {"exact_first": hit["exact_first"], "first_screen": hit["first_screen"],
+                     "front": hit["coverage"] in (EXACT, VARIANT)}[wanted]
+        if not satisfied:
+            goal = {"first_screen": "标题或亮点", "exact_first": "首屏完整原词", "front": "前台原词或变体"}[wanted]
+            reason = (row.get("defer_reason") or "").strip()
+            note = f"{row['keyword']} · 目标为{goal} · 实际{row['placement']} · {reason or '复核是否能自然补入'}"
+            reviews.append(note)
+            if not reason:
+                result["warnings"].append(note)
+    result["placement_review"] = reviews
     data["top3"] = top
     result["top3"] = [{k: r[k] for k in ("keyword", "field", "actual_text", "coverage", "first_screen")}
                       for r in top]
@@ -282,6 +298,8 @@ def prepare(raw):
             warnings.append(f"{label(key)} 未配置已核实的上限")
     if re.search(r"\bB0[A-Z0-9]{8}\b", fields.get("search_terms", ""), re.I):
         errors.append(dict(type="possible_asin", field="search_terms"))
+    if not legacy and "research" in data:
+        attach(data, result)
     if not legacy or "keywords" in data:
         keyword_report(data, fields, result)
     if not legacy:
@@ -296,6 +314,8 @@ def prepare(raw):
         analyzed = meta.get("analyzed_asins")
         if analyzed is not None and (type(analyzed) is not int or not 0 <= analyzed <= len(competitors)):
             raise ValueError("已分析数量必须在 0 与对标数量之间")
+        if "research" not in data and analyzed is not None and analyzed < len(competitors):
+            warnings.append(f"仅填报分析 {analyzed}/{len(competitors)} 款，缺少逐款反查记录")
         if not competitors or analyzed is None:
             warnings.append("竞品或反查范围待核实")
         if not all(data.get("strategy", {}).get(k) for k in ("positioning", "insights", "decisions")):

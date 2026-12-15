@@ -1,4 +1,5 @@
 """Offline regression tests. Synthetic inputs only. Run with Python -B."""
+import base64
 import csv
 import json
 from pathlib import Path
@@ -8,6 +9,7 @@ import unittest
 from openpyxl import load_workbook
 from audit_listing import audit, measures
 from review_data import prepare
+from research_check import reconcile
 from render_review_delivery import build
 
 
@@ -224,6 +226,128 @@ class WorkflowTests(unittest.TestCase):
             path.write_text(json.dumps(self.d), encoding="utf8")
             with self.assertRaises(ValueError):
                 build(path, out, draft=True)
+
+
+def research_sample():
+    d = sample()
+    d["competitors"] = [dict(marketplace=m, asin=a, parent_asin="P", direct=True)
+                        for m, a in [("CA", "A"), ("CA", "B"), ("US", "A")]]
+    ca = [dict(keyword="Table Lamps", searchVolume=120,
+               matchedAsins=[dict(asin="A", trafficShare=0, rank=42), dict(asin="B", trafficShare=0.3)])]
+    us = [dict(keyword=k, searchVolume=9999, matchedAsins=[dict(asin="A")])
+          for k in ["table  lamps", "desk", "touch", "button"]]
+    batches = []
+    for site, ids, rows in [("CA", ["A", "B"], ca), ("US", ["A"], us)]:
+        info = dict(keywordCount=len(rows), asins=[dict(asin=a, analyzed=True) for a in ids])
+        page = dict(summary=info, items=rows, page=dict(cursor=0, hasMore=False, truncated=False),
+                    periodStart="2026-01-01", periodEnd="2026-01-30")
+        batches.append(dict(marketplace=site, asins=ids, pages=[page]))
+    checks = [dict(marketplace="CA", keywords=["desk", "touch"], month="202601",
+                   items=[dict(keyword="desk", searchVolume=0)])]
+    d["research"] = dict(target="CA", requested=["CA/A", "CA/B", "US/A"], batches=batches, checks=checks)
+    d["keywords"] += [row("touch", search_volume=9999), row("button", search_volume=9999)]
+    return d
+
+
+class ResearchTests(unittest.TestCase):
+    def setUp(self):
+        self.d = research_sample()
+        self.ca = self.d["research"]["batches"][0]["pages"][0]
+
+    def test_market_metrics_and_provenance(self):
+        data, r = prepare(self.d)
+        self.assertEqual(len(r["observations"]), 6)
+        self.assertEqual([k["search_volume"] for k in data["keywords"]], [120, 0, None, None])
+        self.assertEqual(data["keywords"][0]["sample_keys"], ["CA/A", "CA/B", "US/A"])
+        self.assertIn("1 个不同父体", r["research_notes"][0])
+        self.assertEqual(reconcile(self.d)["terms"]["table lamps"]["local_families"], ["P"])
+        self.assertEqual(reconcile(self.d)["terms"]["desk"]["local_families"], [])
+        self.assertIn("未返回 1，未查 1", r["research_notes"][-1])
+        self.assertIn("0 词有正份额", data["competitors"][0]["research_status"])
+        self.assertIn("份额未知", data["competitors"][2]["research_status"])
+        self.assertEqual(prepare(self.d)[1]["digest"], r["digest"])
+
+    def test_missing_and_zero_are_separate(self):
+        self.d["research"]["requested"].append("CA/D")
+        self.d["competitors"].append(dict(asin="C", marketplace="CA"))
+        self.ca["items"][0]["matchedAsins"].pop()
+        self.ca["summary"]["asins"][0]["analyzed"] = False
+        report = reconcile(self.d)
+        self.assertEqual(report["analyzed"], 2)
+        for message in ["CA/A 未确认", "CA/B 当前结果无词", "CA/C 未反查", "未登记 CA/D"]:
+            self.assertTrue(any(message in msg for msg in report["warnings"]))
+
+    def test_pages_and_missing_candidates(self):
+        self.ca["page"]["hasMore"] = True
+        self.d["keywords"].pop()
+        r = audit(self.d)
+        self.assertTrue(any("不可称完整" in msg for msg in r["warnings"]))
+        self.assertTrue(any("未进入词库 1" in msg for msg in r["warnings"]))
+        self.ca["page"]["hasMore"] = False
+        self.ca["page"]["cursor"] = 10
+        self.assertTrue(any("不可称完整" in w for w in audit(self.d)["warnings"]))
+
+    def test_conflicting_local_batches(self):
+        import copy
+        extra = copy.deepcopy(self.d["research"]["batches"][0])
+        extra["asins"] = ["D"]
+        extra["pages"][0]["summary"]["asins"] = [dict(asin="D", analyzed=True)]
+        extra["pages"][0]["items"][0].update(searchVolume=320, matchedAsins=[dict(asin="D")])
+        self.d["competitors"].append(dict(marketplace="CA", asin="D", parent_asin="Q", direct=True))
+        self.d["research"]["batches"].append(extra)
+        data, r = prepare(self.d)
+        self.assertIsNone(data["keywords"][0]["search_volume"])
+        self.assertIn("2 个不同父体", r["research_notes"][0])
+        self.d["research"]["batches"].append(extra)
+        with self.assertRaises(ValueError):
+            reconcile(self.d)
+
+    def test_research_is_not_product_evidence(self):
+        del self.d["keywords"][0]["evidence"]
+        self.assertIn("table lamps 缺少产品证据", audit(self.d)["warnings"])
+
+    def test_wrong_scope(self):
+        self.d["research"]["checks"][0]["marketplace"] = "US"
+        with self.assertRaises(ValueError):
+            reconcile(self.d)
+        self.d["research"]["checks"] = []
+        self.ca["items"][0]["matchedAsins"][0]["asin"] = "WRONG"
+        with self.assertRaises(ValueError):
+            reconcile(self.d)
+
+    def test_unselected_priority_and_tradeoff(self):
+        self.d["keywords"].append(row("glass shade", priority="first_screen"))
+        r = audit(self.d)
+        self.assertIn("五点[2]", r["placement_review"][0])
+        self.assertIn(r["placement_review"][0], r["warnings"])
+        self.d["keywords"][-1]["defer_reason"] = "首屏优先说明功能"
+        r = audit(self.d)
+        self.assertIn("首屏优先说明功能", r["placement_review"][0])
+        self.assertNotIn(r["placement_review"][0], r["warnings"])
+
+    def test_exact_variant_and_meaning(self):
+        self.d["keywords"].extend([row("table lamp", priority="exact_first", variants=["table lamps"]),
+                                   row("one tap", priority="front",
+                                       semantic_matches=[dict(field="description", quote="one touch")])])
+        self.assertEqual(len(audit(self.d)["placement_review"]), 2)
+        self.d["keywords"][-2]["priority"] = "first_screen"
+        self.assertEqual(len(audit(self.d)["placement_review"]), 1)
+
+    def test_embedded_images_and_observations(self):
+        with TemporaryDirectory() as temp:
+            path, out = Path(temp) / "input.json", Path(temp) / "out"
+            self.d["competitors"][0]["image_file"] = "test.png"
+            (path.parent / "test.png").write_bytes(base64.b64decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+            path.write_text(json.dumps(self.d), encoding="utf8")
+            build(path, out)
+            page = (out / "关键词审阅报告.html").read_text("utf8")
+            self.assertIn("data:image/png;base64,", page)
+            self.assertIn('data-sample="US/A"', page)
+            wb = load_workbook(out / "关键词审阅报告.xlsx")
+            self.assertEqual(len(wb["对标产品"]._images), 1)
+            self.assertEqual(wb["逐款反查"].max_row, 7)
+            wb.close()
 
 
 if __name__ == "__main__":

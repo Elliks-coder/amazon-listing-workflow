@@ -160,6 +160,8 @@ def main():
         result = audit(json.loads(raw.decode("utf-8-sig")))
     except (KeyError, AttributeError, TypeError, ValueError, OSError) as error:
         parser.exit(2, f"Invalid audit input: {error}\n")
+    if "observations" in result:
+        result["observation_count"] = len(result.pop("observations"))
     print(json.dumps(result, indent=2, ensure_ascii=False))
     if result["issues"]:
         raise SystemExit(1)
